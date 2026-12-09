@@ -17,6 +17,7 @@ Exit code: 0 if every domain passes, 1 otherwise.
 """
 
 import argparse
+import os
 import sys
 
 import dns.exception
@@ -39,6 +40,14 @@ DMARC_POLICY_PROBLEMS = {
     "quarantine": ("WARN", "DMARC policy is quarantine: failing mail goes to spam, use p=reject to block it"),
     "none": ("FAIL", "DMARC policy is none: failing mail is still delivered"),
 }
+
+# Terminal color codes for each level: red, yellow and green.
+COLORS = {"ERROR": "\033[31m", "FAIL": "\033[31m", "WARN": "\033[33m", "PASS": "\033[32m"}
+RESET_COLOR = "\033[0m"
+
+# Only use colors in a terminal, so files and pipes get plain text.
+# Setting the NO_COLOR environment variable turns colors off (see https://no-color.org).
+USE_COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
 
 
 def get_records(name, version):
@@ -214,6 +223,13 @@ def read_domains(args):
     return domains
 
 
+def colorize(level, text):
+    """Return the text in the color for the given level (ERROR, FAIL, WARN or PASS)."""
+    if not USE_COLOR:
+        return text
+    return f"{COLORS[level]}{text}{RESET_COLOR}"
+
+
 def main():
     """Parse the command line, check every domain, print a report and return the exit code."""
     parser = argparse.ArgumentParser(description="Check domains for secure SPF and DMARC records.")
@@ -231,7 +247,7 @@ def main():
         records, problems = check_domain(domain)
         status = overall_status(problems)
 
-        print(f"[{status}] {domain}")
+        print(colorize(status, f"[{status}] {domain}"))
         for label, record in records.items():
             if record:
                 print(f"    {label}: {record}")

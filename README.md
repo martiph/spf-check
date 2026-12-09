@@ -164,6 +164,14 @@ The record is read from the TXT record at `_dmarc.<domain>`.
 | Subdomain policy is not `sp=none` | WARN |
 | `pct` is 100 (policy applies to all mail) | WARN if lower |
 
+### Colors
+
+In a terminal, the verdict and domain name of each result are shown in green
+for `PASS`, yellow for `WARN` and red for `FAIL` / `ERROR`. The details below
+them stay in the normal text color. When the output goes to a file or another program, it is plain text.
+Set `NO_COLOR=1` to turn colors off. With plain `docker run`, add `-t` to get
+colors (`docker compose run` does this automatically).
+
 ### Status and exit code
 
 A domain gets the most serious level of its findings:
