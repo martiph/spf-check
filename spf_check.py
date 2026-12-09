@@ -3,8 +3,8 @@
 
 Usage:
     spf_check.py example.com example.org
-    spf_check.py -f domains.txt
-    spf_check.py -f domains.txt --strict    # treat warnings as failures
+    spf_check.py -f domains/domains.txt
+    spf_check.py -f domains/domains.txt --strict    # treat warnings as failures
 
 SPF passes when the domain has exactly one SPF record that ends in "-all",
 needs at most 10 DNS lookups, and only includes domains that have a valid

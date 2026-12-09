@@ -6,13 +6,82 @@ records that stop other people from sending email in your domain's name.
 For each domain the script prints `PASS`, `WARN`, `FAIL` or `ERROR`, the
 records it found, and what is wrong with them.
 
-## Requirements
+## Quick start with Docker Compose
 
-- Python 3.10 or newer
+The easiest way to run the script on any machine. Only Docker (with the
+Compose plugin) is needed, and all security hardening is already set up in
+[compose.yaml](compose.yaml).
+
+```bash
+# Put your domains in domains/domains.txt, then:
+docker compose run --rm spf-check
+
+# Check domains given on the command line instead
+docker compose run --rm spf-check example.com example.org
+
+# Any script option works, e.g. another file in domains/ and strict mode
+docker compose run --rm spf-check -f other.txt --strict
+```
+
+The image is built automatically the first time. After changing the code, run
+`docker compose build`. The script's exit code is passed through, so this also
+works in CI.
+
+Only the [domains/](domains/) directory is mounted into the container
+(read-only, at `/data`), so `-f` takes a file name inside `domains/`. The
+container can't see the rest of the project.
+
+### Hardening in compose.yaml
+
+| Setting | Purpose |
+| --- | --- |
+| `user: "65532:65532"` | Run as an unprivileged user, never root |
+| `read_only: true` | The container's file system can't be written to |
+| `cap_drop: [ALL]` | Remove all Linux capabilities (none are needed) |
+| `no-new-privileges:true` | The process can never gain more privileges |
+| `ipc: private` | No shared memory with other containers |
+| `mem_limit`, `cpus`, `pids_limit` | A runaway process can't exhaust the host |
+| `./domains:/data:ro` | Only the domain lists are shared, read-only |
+
+### Without Compose
+
+The same hardening with plain Docker:
+
+```bash
+docker build -t spf-check .
+docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
+    --ipc private --memory 256m --cpus 1 --pids-limit 64 \
+    -v "$PWD/domains:/data:ro" spf-check -f domains.txt
+```
+
+### Image security
+
+- **Minimal image:** the final image is
+  [distroless](https://github.com/GoogleContainerTools/distroless). It has no
+  shell, package manager or pip, only Python and the script.
+- **Non-root:** the script runs as an unprivileged user (UID 65532) and cannot
+  change its own files.
+- **Pinned everything:** base images are pinned by digest and dnspython by
+  version and hash, so a changed or tampered upstream release is rejected. To
+  update, change the digests in the [Dockerfile](Dockerfile) and the version and
+  hashes in [requirements.txt](requirements.txt) (Dependabot or Renovate can do
+  this automatically).
+- **Nothing private in the image:** only `spf_check.py` and `requirements.txt`
+  are sent to the build (see [.dockerignore](.dockerignore)), so domain lists
+  and secrets never end up inside it.
+
+Because there is no shell in the image, `docker run -it spf-check sh` does not
+work. That is intended.
+
+## Running without Docker
+
+Requirements:
+
+- Python 3.11 or newer
 - [dnspython](https://www.dnspython.org/)
 
 ```bash
-pip install -r requirements.txt
+pip install --require-hashes -r requirements.txt
 ```
 
 ## Usage
@@ -22,10 +91,10 @@ pip install -r requirements.txt
 ./spf_check.py example.com example.org
 
 # Check every domain in a file
-./spf_check.py -f domains.txt
+./spf_check.py -f domains/domains.txt
 
 # Treat warnings (such as ~all) as failures
-./spf_check.py -f domains.txt --strict
+./spf_check.py -f domains/domains.txt --strict
 ```
 
 | Option | Description |
@@ -38,8 +107,9 @@ pip install -r requirements.txt
 ### Domain file
 
 One domain per line. Blank lines and anything after `#` are ignored, and
-duplicates are only checked once. Copy [domains.example.txt](domains.example.txt)
-to `domains.txt` to start, for example:
+duplicates are only checked once. Domain lists live in the [domains/](domains/)
+directory. Copy [domains/domains.example.txt](domains/domains.example.txt) to
+`domains/domains.txt` to start, for example:
 
 ```text
 # Production domains
@@ -47,8 +117,8 @@ example.com
 example.org   # marketing site
 ```
 
-Real domain lists (`domains*.txt`) are ignored by git, so your targets are not
-committed by accident. Only `domains.example.txt` is tracked.
+Everything in `domains/` is ignored by git, so your targets are not committed
+by accident. Only `domains/domains.example.txt` is tracked.
 
 ## Example output
 

@@ -1,0 +1,34 @@
+# Runs spf_check.py in a hardened container.
+#
+#   docker compose run --rm spf-check                       # checks domains/domains.txt
+#   docker compose run --rm spf-check example.com           # checks the given domains
+#   docker compose run --rm spf-check -f other.txt --strict # other file in domains/, any options
+#
+# The image is built automatically the first time. Rebuild after changes with:
+#   docker compose build
+
+services:
+  spf-check:
+    build: .
+    image: spf-check
+
+    # Default arguments; anything after "docker compose run --rm spf-check" replaces them.
+    command: ["-f", "domains.txt"]
+
+    # Share only the domains/ directory, read-only: the container sees the domain
+    # lists and nothing else from the project, and can't change them.
+    volumes:
+      - ./domains:/data:ro
+
+    # --- Security hardening ---
+    user: "65532:65532"           # unprivileged user, never root
+    read_only: true               # the container's file system can't be written to
+    cap_drop: [ALL]               # no Linux capabilities are needed
+    security_opt:
+      - no-new-privileges:true    # the process can never gain more privileges
+    ipc: private                  # no shared memory with other containers
+
+    # --- Resource limits (stop a runaway process from affecting the host) ---
+    mem_limit: 256m
+    cpus: 1.0
+    pids_limit: 64                # the script uses a single process
