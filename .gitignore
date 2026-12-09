@@ -221,3 +221,45 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ------------------------------------------------------------------
+# Project-specific: keep target lists, reports and secrets out of git
+# ------------------------------------------------------------------
+
+# Real domain lists can reveal which organisations you check.
+# Only the example list is committed.
+domains*.txt
+*.domains
+!domains.example.txt
+
+# Script output / reports
+reports/
+*.report
+*.json
+*.csv
+*.out
+
+# Secrets, keys and certificates
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+id_rsa*
+id_ed25519*
+secrets.*
+credentials*
+*.secret
+
+# Local editor / tool settings
+.vscode/
+.idea/
+.claude/settings.local.json
+*.swp
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
