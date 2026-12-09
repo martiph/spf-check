@@ -20,20 +20,25 @@ docker compose run --rm spf-check
 docker compose run --rm spf-check example.com example.org
 
 # Any script option works, e.g. another file in domains/ and strict mode
-docker compose run --rm spf-check -f other.txt --strict
+docker compose run --rm spf-check -f domains/other.txt --strict
 
 # Query a specific DNS server
-docker compose run --rm spf-check -f domains.txt --dns-server 1.1.1.1
+docker compose run --rm spf-check -f domains/domains.txt --dns-server 1.1.1.1
 ```
 
 The image is built automatically the first time. After changing the code, run
 `docker compose build`. The script's exit code is passed through, so this also
 works in CI.
 
-Only the [domains/](domains/) directory is mounted into the container
-(read-only, at `/data`), so `-f` takes a file name inside `domains/`. The
-container can't see the rest of the project. Log files are written to
-[logs/](logs/), the only directory the container can write to.
+The container has the same folder layout as the project, so all paths and
+commands are the same with and without Docker. Only two folders are shared
+with it:
+
+- [domains/](domains/), read-only, so `-f domains/other.txt` works as usual.
+- [logs/](logs/), the only folder the container can write to. Log files end up
+  here without any extra option.
+
+The container can't see the rest of the project.
 
 The container runs as user ID 1000 so the log files belong to you. If your user
 ID is different (check with `id -u`), set it once in your shell:
@@ -52,8 +57,8 @@ export HOST_UID=$(id -u) HOST_GID=$(id -g)
 | `no-new-privileges:true` | The process can never gain more privileges |
 | `ipc: private` | No shared memory with other containers |
 | `mem_limit`, `cpus`, `pids_limit` | A runaway process can't exhaust the host |
-| `./domains:/data:ro` | Only the domain lists are shared, read-only |
-| `./logs:/logs` | The only writable directory, for log files |
+| `./domains:/work/domains:ro` | Only the domain lists are shared, read-only |
+| `./logs:/work/logs` | The only writable directory, for log files |
 
 ### Without Compose
 
@@ -65,8 +70,8 @@ mkdir -p logs
 docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
     --ipc private --memory 256m --cpus 1 --pids-limit 64 \
     --user "$(id -u):$(id -g)" \
-    -v "$PWD/domains:/data:ro" -v "$PWD/logs:/logs" \
-    spf-check --log-dir /logs -f domains.txt
+    -v "$PWD/domains:/work/domains:ro" -v "$PWD/logs:/work/logs" \
+    spf-check -f domains/domains.txt
 ```
 
 ### Image security
@@ -120,7 +125,7 @@ pip install --require-hashes -r requirements.txt
 | `domains` | One or more domains to check |
 | `-f`, `--file FILE` | File with one domain per line |
 | `--strict` | Count warnings as failures |
-| `--log-dir DIR` | Directory for the log files (default: `./logs`) |
+| `--log-dir DIR` | Directory for the log files (default: `./logs`). Only useful without Docker |
 | `--dns-server IP` | DNS server to query instead of the system default. Must be an IPv4 or IPv6 address. Repeat it to give fallback servers |
 | `-h`, `--help` | Show help |
 
@@ -133,16 +138,30 @@ internet sees.
 Every run writes its output to a new file in the log directory, named after the
 start time in UTC (marked with `Z`), e.g. `logs/spf-check_2026-12-09_10-26-48Z.log`.
 The file has the same
-content as the screen, without colors, plus a first line with the run time and
-time zone, e.g. `spf-check run at 2026-12-09 11:26:48 CET (UTC+0100)`. Inside
+content as the screen, without colors, and starts with the run time (including
+the time zone) and the DNS servers that answered the queries:
+
+```text
+spf-check run at 2026-12-09 11:26:48 CET (UTC+0100)
+DNS servers: 1.1.1.1, 9.9.9.9 (set with --dns-server)
+```
+
+Without `--dns-server`, the line shows the system's DNS servers and
+`(system default)`. Inside
 Docker the time zone is UTC; to use your own, pass it with
 `docker compose run --rm -e TZ=Europe/Zurich spf-check`. The
 directory is created if it doesn't exist. Log files are ignored by git, because
 they list the domains you checked.
 
+Without Docker, `--log-dir` lets you write logs somewhere else, e.g. a central
+folder for cron jobs or a CI artifact folder:
+
 ```bash
 ./spf_check.py -f domains/domains.txt --log-dir /var/log/spf-check
 ```
+
+In Docker, logs always go to `./logs`. To store them elsewhere, change the
+`./logs` volume in [compose.yaml](compose.yaml) instead of using `--log-dir`.
 
 ### Domain file
 

@@ -4,7 +4,9 @@
 #
 # Build:  docker build -t spf-check .
 # Run:    docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
-#             -v "$PWD/domains:/data:ro" spf-check -f domains.txt
+#             --user "$(id -u):$(id -g)" \
+#             -v "$PWD/domains:/work/domains:ro" -v "$PWD/logs:/work/logs" \
+#             spf-check -f domains/domains.txt
 #
 # Security notes:
 #   * Base images are pinned by digest, so a changed or compromised tag can't slip in.
@@ -46,8 +48,9 @@ ENV PYTHONUNBUFFERED=1 \
 COPY --from=build /build/deps /app/deps
 COPY spf_check.py /app/
 
-# The domains/ directory is mounted into /data, so relative paths like "-f domains.txt" work.
-WORKDIR /data
+# Same layout as the project: domains/ and logs/ are mounted under /work, so
+# "-f domains/domains.txt" and the default log directory ./logs work unchanged.
+WORKDIR /work
 
 # Run as the unprivileged "nonroot" user (numeric, so it works with runAsNonRoot checks).
 USER 65532:65532

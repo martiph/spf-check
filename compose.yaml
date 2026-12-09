@@ -1,10 +1,11 @@
 # Runs spf_check.py in a hardened container.
 #
-#   docker compose run --rm spf-check                       # checks domains/domains.txt
-#   docker compose run --rm spf-check example.com           # checks the given domains
-#   docker compose run --rm spf-check -f other.txt --strict # other file in domains/, any options
+#   docker compose run --rm spf-check                               # checks domains/domains.txt
+#   docker compose run --rm spf-check example.com                   # checks the given domains
+#   docker compose run --rm spf-check -f domains/other.txt --strict # any script options work
 #
-# Log files are written to ./logs/.
+# The container has the same folder layout as the project, so paths are the same
+# as when running the script directly. Log files are written to ./logs/.
 #
 # The image is built automatically the first time. Rebuild after changes with:
 #   docker compose build
@@ -14,17 +15,15 @@ services:
     build: .
     image: spf-check
 
-    # Always write logs to the mounted /logs directory.
-    entrypoint: ["/usr/bin/python3.13", "/app/spf_check.py", "--log-dir", "/logs"]
-
     # Default arguments; anything after "docker compose run --rm spf-check" replaces them.
-    command: ["-f", "domains.txt"]
+    command: ["-f", "domains/domains.txt"]
 
+    # Mirror the project layout under /work (the image's working directory).
     volumes:
       # Only the domain lists, read-only: the container sees nothing else from the project.
-      - ./domains:/data:ro
-      # The only writable place: the log directory.
-      - ./logs:/logs
+      - ./domains:/work/domains:ro
+      # The only writable place: the log directory (the script's default ./logs).
+      - ./logs:/work/logs
 
     # --- Security hardening ---
     # Unprivileged user, never root. It matches your own user ID so the log files

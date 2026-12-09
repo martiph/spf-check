@@ -244,6 +244,15 @@ def dns_server(value):
         raise argparse.ArgumentTypeError(f"'{value}' is not a valid IP address")
 
 
+def dns_servers_in_use():
+    """Return the DNS servers that all queries go to, as text for the log."""
+    try:
+        servers = dns.resolver.get_default_resolver().nameservers
+    except dns.resolver.NoResolverConfiguration:
+        return "none configured"
+    return ", ".join(str(server) for server in servers)
+
+
 def colorize(level, text):
     """Return the text in the color for the given level (ERROR, FAIL, WARN or PASS)."""
     if not USE_COLOR:
@@ -273,7 +282,8 @@ def main():
     parser.add_argument("--strict", action="store_true", help="treat warnings (such as ~all) as failures")
     parser.add_argument("--dns-server", action="append", type=dns_server, metavar="IP",
                         help="DNS server to query instead of the system default (can be given more than once)")
-    parser.add_argument("--log-dir", default="logs", help="directory for the log files (default: ./logs)")
+    parser.add_argument("--log-dir", default="logs",
+                        help="directory for the log files (default: ./logs). Not needed in Docker, where ./logs is mounted")
     args = parser.parse_args()
 
     domains = read_domains(args)
@@ -290,6 +300,8 @@ def main():
     with log_file:
         # astimezone() adds the local time zone, e.g. "2026-12-09 11:26:48 CET (UTC+0100)".
         output(log_file, f"spf-check run at {datetime.now().astimezone():%Y-%m-%d %H:%M:%S %Z (UTC%z)}")
+        source = "set with --dns-server" if args.dns_server else "system default"
+        output(log_file, f"DNS servers: {dns_servers_in_use()} ({source})")
         for domain in domains:
             records, problems = check_domain(domain)
             status = overall_status(problems)
