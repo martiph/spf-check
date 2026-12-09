@@ -126,6 +126,7 @@ pip install --require-hashes -r requirements.txt
 | `-f`, `--file FILE` | File with one domain per line |
 | `--strict` | Count warnings as failures |
 | `--log-dir DIR` | Directory for the log files (default: `./logs`). Only useful without Docker |
+| `--no-log` | Only print the results, don't write a log file. Can't be combined with `--log-dir` |
 | `--dns-server IP` | DNS server to query instead of the system default. Must be an IPv4 or IPv6 address. Repeat it to give fallback servers |
 | `-h`, `--help` | Show help |
 
@@ -162,6 +163,14 @@ folder for cron jobs or a CI artifact folder:
 
 In Docker, logs always go to `./logs`. To store them elsewhere, change the
 `./logs` volume in [compose.yaml](compose.yaml) instead of using `--log-dir`.
+
+For a quick check where you don't need a record, turn logging off with
+`--no-log`. This works the same with and without Docker:
+
+```bash
+./spf_check.py example.com --no-log
+docker compose run --rm spf-check example.com --no-log
+```
 
 ### Domain file
 

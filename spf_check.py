@@ -15,7 +15,8 @@ SPF record themselves. "~all" and the "ptr" mechanism give a warning.
 DMARC passes when the domain has exactly one DMARC record with "p=reject".
 "p=quarantine", "sp=none" and "pct" below 100 give a warning.
 
-Every run also writes its output to a new log file in ./logs/ (change with --log-dir).
+Every run also writes its output to a new log file in ./logs/ (change with
+--log-dir, turn off with --no-log).
 
 Exit code: 0 if every domain passes, 1 otherwise.
 """
@@ -269,9 +270,13 @@ def open_log_file(log_dir):
 
 
 def output(log_file, text, level=None):
-    """Print a line on screen (in the level's color, if given) and write it without color to the log file."""
+    """Print a line on screen (in the level's color, if given) and write it without color to the log file.
+
+    `log_file` is None when logging is turned off with --no-log.
+    """
     print(colorize(level, text) if level else text)
-    log_file.write(text + "\n")
+    if log_file:
+        log_file.write(text + "\n")
 
 
 def main():
@@ -282,8 +287,11 @@ def main():
     parser.add_argument("--strict", action="store_true", help="treat warnings (such as ~all) as failures")
     parser.add_argument("--dns-server", action="append", type=dns_server, metavar="IP",
                         help="DNS server to query instead of the system default (can be given more than once)")
-    parser.add_argument("--log-dir", default="logs",
-                        help="directory for the log files (default: ./logs). Not needed in Docker, where ./logs is mounted")
+    # --log-dir and --no-log can't be used together.
+    log_options = parser.add_mutually_exclusive_group()
+    log_options.add_argument("--log-dir", default="logs",
+                             help="directory for the log files (default: ./logs). Not needed in Docker, where ./logs is mounted")
+    log_options.add_argument("--no-log", action="store_true", help="only print the results, don't write a log file")
     args = parser.parse_args()
 
     domains = read_domains(args)
@@ -291,32 +299,37 @@ def main():
         parser.error("no domains given")
     if args.dns_server:
         use_dns_servers(args.dns_server)
-    try:
-        log_file = open_log_file(args.log_dir)
-    except OSError as error:
-        parser.error(f"cannot write log file: {error}")
+
+    log_file = None
+    if not args.no_log:
+        try:
+            log_file = open_log_file(args.log_dir)
+        except OSError as error:
+            parser.error(f"cannot write log file: {error}")
+
+    # astimezone() adds the local time zone, e.g. "2026-12-09 11:26:48 CET (UTC+0100)".
+    output(log_file, f"spf-check run at {datetime.now().astimezone():%Y-%m-%d %H:%M:%S %Z (UTC%z)}")
+    source = "set with --dns-server" if args.dns_server else "system default"
+    output(log_file, f"DNS servers: {dns_servers_in_use()} ({source})")
 
     failed = False
-    with log_file:
-        # astimezone() adds the local time zone, e.g. "2026-12-09 11:26:48 CET (UTC+0100)".
-        output(log_file, f"spf-check run at {datetime.now().astimezone():%Y-%m-%d %H:%M:%S %Z (UTC%z)}")
-        source = "set with --dns-server" if args.dns_server else "system default"
-        output(log_file, f"DNS servers: {dns_servers_in_use()} ({source})")
-        for domain in domains:
-            records, problems = check_domain(domain)
-            status = overall_status(problems)
+    for domain in domains:
+        records, problems = check_domain(domain)
+        status = overall_status(problems)
 
-            output(log_file, f"[{status}] {domain}", level=status)
-            for label, record in records.items():
-                if record:
-                    output(log_file, f"    {label}: {record}")
-            for level, message in problems:
-                output(log_file, f"    {level}: {message}")
+        output(log_file, f"[{status}] {domain}", level=status)
+        for label, record in records.items():
+            if record:
+                output(log_file, f"    {label}: {record}")
+        for level, message in problems:
+            output(log_file, f"    {level}: {message}")
 
-            if status in ("ERROR", "FAIL") or (status == "WARN" and args.strict):
-                failed = True
+        if status in ("ERROR", "FAIL") or (status == "WARN" and args.strict):
+            failed = True
 
-    print(f"Log written to {log_file.name}")
+    if log_file:
+        log_file.close()
+        print(f"Log written to {log_file.name}")
     return 1 if failed else 0
 
 
