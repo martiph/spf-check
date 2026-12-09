@@ -1,1 +1,5 @@
-dnspython>=2.4
+# Pinned by version and hash so a tampered package is rejected.
+# Install with: pip install --require-hashes -r requirements.txt
+dnspython==2.9.2 \
+    --hash=sha256:af15f7d385a6ae2fb35a796fde2138004c8c42c7389090e2addc83e3b3340fd8 \
+    --hash=sha256:8d4d39a513e649d634004ce4d39ade2352efcea472a0247535a5c2d18a9d7ba9

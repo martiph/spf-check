@@ -227,13 +227,16 @@ __marimo__/
 # ------------------------------------------------------------------
 
 # Real domain lists can reveal which organisations you check.
-# Only the example list is committed.
+# They live in domains/; only the example list there is committed.
+domains/*
 domains*.txt
 *.domains
-!domains.example.txt
+!domains/domains.example.txt
 
-# Script output / reports
+# Script output / reports / logs
 reports/
+logs/*
+!logs/.gitkeep
 *.report
 *.json
 *.csv

@@ -1,0 +1,5 @@
+# Only send the files the image needs to Docker.
+# This also keeps domain lists, reports and secrets out of the image.
+*
+!requirements.txt
+!spf_check.py
