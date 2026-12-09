@@ -5,6 +5,7 @@ Usage:
     spf_check.py example.com example.org
     spf_check.py -f domains/domains.txt
     spf_check.py -f domains/domains.txt --strict    # treat warnings as failures
+    spf_check.py -f domains/domains.txt --dns-server 1.1.1.1 --dns-server 9.9.9.9
 
 SPF passes when the domain has exactly one SPF record that ends in "-all",
 needs at most 10 DNS lookups, and only includes domains that have a valid
@@ -17,6 +18,7 @@ Exit code: 0 if every domain passes, 1 otherwise.
 """
 
 import argparse
+import ipaddress
 import os
 import sys
 
@@ -223,6 +225,21 @@ def read_domains(args):
     return domains
 
 
+def use_dns_servers(servers):
+    """Send all DNS queries to the given server IP addresses instead of the system's resolver."""
+    resolver = dns.resolver.Resolver(configure=False)  # don't read the system settings
+    resolver.nameservers = servers
+    dns.resolver.default_resolver = resolver  # used by every dns.resolver.resolve() call
+
+
+def dns_server(value):
+    """Argument type for --dns-server: accept only a valid IPv4 or IPv6 address."""
+    try:
+        return str(ipaddress.ip_address(value))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"'{value}' is not a valid IP address")
+
+
 def colorize(level, text):
     """Return the text in the color for the given level (ERROR, FAIL, WARN or PASS)."""
     if not USE_COLOR:
@@ -236,11 +253,15 @@ def main():
     parser.add_argument("domains", nargs="*", help="domains to check")
     parser.add_argument("-f", "--file", help="file with one domain per line")
     parser.add_argument("--strict", action="store_true", help="treat warnings (such as ~all) as failures")
+    parser.add_argument("--dns-server", action="append", type=dns_server, metavar="IP",
+                        help="DNS server to query instead of the system default (can be given more than once)")
     args = parser.parse_args()
 
     domains = read_domains(args)
     if not domains:
         parser.error("no domains given")
+    if args.dns_server:
+        use_dns_servers(args.dns_server)
 
     failed = False
     for domain in domains:

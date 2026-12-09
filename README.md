@@ -21,6 +21,9 @@ docker compose run --rm spf-check example.com example.org
 
 # Any script option works, e.g. another file in domains/ and strict mode
 docker compose run --rm spf-check -f other.txt --strict
+
+# Query a specific DNS server
+docker compose run --rm spf-check -f domains.txt --dns-server 1.1.1.1
 ```
 
 The image is built automatically the first time. After changing the code, run
@@ -95,6 +98,9 @@ pip install --require-hashes -r requirements.txt
 
 # Treat warnings (such as ~all) as failures
 ./spf_check.py -f domains/domains.txt --strict
+
+# Query specific DNS servers instead of the system default
+./spf_check.py -f domains/domains.txt --dns-server 1.1.1.1 --dns-server 9.9.9.9
 ```
 
 | Option | Description |
@@ -102,7 +108,12 @@ pip install --require-hashes -r requirements.txt
 | `domains` | One or more domains to check |
 | `-f`, `--file FILE` | File with one domain per line |
 | `--strict` | Count warnings as failures |
+| `--dns-server IP` | DNS server to query instead of the system default. Must be an IPv4 or IPv6 address. Repeat it to give fallback servers |
 | `-h`, `--help` | Show help |
+
+Using a public DNS server is useful when your local resolver is filtered or
+returns internal (split-horizon) records that differ from what the rest of the
+internet sees.
 
 ### Domain file
 
