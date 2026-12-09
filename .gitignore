@@ -233,8 +233,10 @@ domains*.txt
 *.domains
 !domains/domains.example.txt
 
-# Script output / reports
+# Script output / reports / logs
 reports/
+logs/*
+!logs/.gitkeep
 *.report
 *.json
 *.csv

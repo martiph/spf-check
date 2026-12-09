@@ -32,19 +32,28 @@ works in CI.
 
 Only the [domains/](domains/) directory is mounted into the container
 (read-only, at `/data`), so `-f` takes a file name inside `domains/`. The
-container can't see the rest of the project.
+container can't see the rest of the project. Log files are written to
+[logs/](logs/), the only directory the container can write to.
+
+The container runs as user ID 1000 so the log files belong to you. If your user
+ID is different (check with `id -u`), set it once in your shell:
+
+```bash
+export HOST_UID=$(id -u) HOST_GID=$(id -g)
+```
 
 ### Hardening in compose.yaml
 
 | Setting | Purpose |
 | --- | --- |
-| `user: "65532:65532"` | Run as an unprivileged user, never root |
+| `user: "${HOST_UID:-1000}:${HOST_GID:-1000}"` | Run as your own unprivileged user, never root |
 | `read_only: true` | The container's file system can't be written to |
 | `cap_drop: [ALL]` | Remove all Linux capabilities (none are needed) |
 | `no-new-privileges:true` | The process can never gain more privileges |
 | `ipc: private` | No shared memory with other containers |
 | `mem_limit`, `cpus`, `pids_limit` | A runaway process can't exhaust the host |
 | `./domains:/data:ro` | Only the domain lists are shared, read-only |
+| `./logs:/logs` | The only writable directory, for log files |
 
 ### Without Compose
 
@@ -52,9 +61,12 @@ The same hardening with plain Docker:
 
 ```bash
 docker build -t spf-check .
+mkdir -p logs
 docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
     --ipc private --memory 256m --cpus 1 --pids-limit 64 \
-    -v "$PWD/domains:/data:ro" spf-check -f domains.txt
+    --user "$(id -u):$(id -g)" \
+    -v "$PWD/domains:/data:ro" -v "$PWD/logs:/logs" \
+    spf-check --log-dir /logs -f domains.txt
 ```
 
 ### Image security
@@ -62,8 +74,8 @@ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
 - **Minimal image:** the final image is
   [distroless](https://github.com/GoogleContainerTools/distroless). It has no
   shell, package manager or pip, only Python and the script.
-- **Non-root:** the script runs as an unprivileged user (UID 65532) and cannot
-  change its own files.
+- **Non-root:** the script runs as an unprivileged user (UID 65532 by default,
+  your own user ID with Compose) and cannot change its own files.
 - **Pinned everything:** base images are pinned by digest and dnspython by
   version and hash, so a changed or tampered upstream release is rejected. To
   update, change the digests in the [Dockerfile](Dockerfile) and the version and
@@ -108,12 +120,29 @@ pip install --require-hashes -r requirements.txt
 | `domains` | One or more domains to check |
 | `-f`, `--file FILE` | File with one domain per line |
 | `--strict` | Count warnings as failures |
+| `--log-dir DIR` | Directory for the log files (default: `./logs`) |
 | `--dns-server IP` | DNS server to query instead of the system default. Must be an IPv4 or IPv6 address. Repeat it to give fallback servers |
 | `-h`, `--help` | Show help |
 
 Using a public DNS server is useful when your local resolver is filtered or
 returns internal (split-horizon) records that differ from what the rest of the
 internet sees.
+
+### Log files
+
+Every run writes its output to a new file in the log directory, named after the
+start time in UTC (marked with `Z`), e.g. `logs/spf-check_2026-12-09_10-26-48Z.log`.
+The file has the same
+content as the screen, without colors, plus a first line with the run time and
+time zone, e.g. `spf-check run at 2026-12-09 11:26:48 CET (UTC+0100)`. Inside
+Docker the time zone is UTC; to use your own, pass it with
+`docker compose run --rm -e TZ=Europe/Zurich spf-check`. The
+directory is created if it doesn't exist. Log files are ignored by git, because
+they list the domains you checked.
+
+```bash
+./spf_check.py -f domains/domains.txt --log-dir /var/log/spf-check
+```
 
 ### Domain file
 

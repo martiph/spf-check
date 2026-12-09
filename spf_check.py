@@ -6,6 +6,7 @@ Usage:
     spf_check.py -f domains/domains.txt
     spf_check.py -f domains/domains.txt --strict    # treat warnings as failures
     spf_check.py -f domains/domains.txt --dns-server 1.1.1.1 --dns-server 9.9.9.9
+    spf_check.py -f domains/domains.txt --log-dir /var/log/spf-check
 
 SPF passes when the domain has exactly one SPF record that ends in "-all",
 needs at most 10 DNS lookups, and only includes domains that have a valid
@@ -14,6 +15,8 @@ SPF record themselves. "~all" and the "ptr" mechanism give a warning.
 DMARC passes when the domain has exactly one DMARC record with "p=reject".
 "p=quarantine", "sp=none" and "pct" below 100 give a warning.
 
+Every run also writes its output to a new log file in ./logs/ (change with --log-dir).
+
 Exit code: 0 if every domain passes, 1 otherwise.
 """
 
@@ -21,6 +24,7 @@ import argparse
 import ipaddress
 import os
 import sys
+from datetime import datetime, timezone
 
 import dns.exception
 import dns.resolver
@@ -247,6 +251,20 @@ def colorize(level, text):
     return f"{COLORS[level]}{text}{RESET_COLOR}"
 
 
+def open_log_file(log_dir):
+    """Create the log directory if needed and open a new log file named after the current UTC time."""
+    os.makedirs(log_dir, exist_ok=True)
+    # UTC, so names sort correctly and don't depend on the machine's time zone. "Z" marks UTC.
+    name = datetime.now(timezone.utc).strftime("spf-check_%Y-%m-%d_%H-%M-%SZ.log")
+    return open(os.path.join(log_dir, name), "a", encoding="utf-8")
+
+
+def output(log_file, text, level=None):
+    """Print a line on screen (in the level's color, if given) and write it without color to the log file."""
+    print(colorize(level, text) if level else text)
+    log_file.write(text + "\n")
+
+
 def main():
     """Parse the command line, check every domain, print a report and return the exit code."""
     parser = argparse.ArgumentParser(description="Check domains for secure SPF and DMARC records.")
@@ -255,6 +273,7 @@ def main():
     parser.add_argument("--strict", action="store_true", help="treat warnings (such as ~all) as failures")
     parser.add_argument("--dns-server", action="append", type=dns_server, metavar="IP",
                         help="DNS server to query instead of the system default (can be given more than once)")
+    parser.add_argument("--log-dir", default="logs", help="directory for the log files (default: ./logs)")
     args = parser.parse_args()
 
     domains = read_domains(args)
@@ -262,22 +281,30 @@ def main():
         parser.error("no domains given")
     if args.dns_server:
         use_dns_servers(args.dns_server)
+    try:
+        log_file = open_log_file(args.log_dir)
+    except OSError as error:
+        parser.error(f"cannot write log file: {error}")
 
     failed = False
-    for domain in domains:
-        records, problems = check_domain(domain)
-        status = overall_status(problems)
+    with log_file:
+        # astimezone() adds the local time zone, e.g. "2026-12-09 11:26:48 CET (UTC+0100)".
+        output(log_file, f"spf-check run at {datetime.now().astimezone():%Y-%m-%d %H:%M:%S %Z (UTC%z)}")
+        for domain in domains:
+            records, problems = check_domain(domain)
+            status = overall_status(problems)
 
-        print(colorize(status, f"[{status}] {domain}"))
-        for label, record in records.items():
-            if record:
-                print(f"    {label}: {record}")
-        for level, message in problems:
-            print(f"    {level}: {message}")
+            output(log_file, f"[{status}] {domain}", level=status)
+            for label, record in records.items():
+                if record:
+                    output(log_file, f"    {label}: {record}")
+            for level, message in problems:
+                output(log_file, f"    {level}: {message}")
 
-        if status in ("ERROR", "FAIL") or (status == "WARN" and args.strict):
-            failed = True
+            if status in ("ERROR", "FAIL") or (status == "WARN" and args.strict):
+                failed = True
 
+    print(f"Log written to {log_file.name}")
     return 1 if failed else 0
 
 

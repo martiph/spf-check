@@ -4,6 +4,8 @@
 #   docker compose run --rm spf-check example.com           # checks the given domains
 #   docker compose run --rm spf-check -f other.txt --strict # other file in domains/, any options
 #
+# Log files are written to ./logs/.
+#
 # The image is built automatically the first time. Rebuild after changes with:
 #   docker compose build
 
@@ -12,16 +14,22 @@ services:
     build: .
     image: spf-check
 
+    # Always write logs to the mounted /logs directory.
+    entrypoint: ["/usr/bin/python3.13", "/app/spf_check.py", "--log-dir", "/logs"]
+
     # Default arguments; anything after "docker compose run --rm spf-check" replaces them.
     command: ["-f", "domains.txt"]
 
-    # Share only the domains/ directory, read-only: the container sees the domain
-    # lists and nothing else from the project, and can't change them.
     volumes:
+      # Only the domain lists, read-only: the container sees nothing else from the project.
       - ./domains:/data:ro
+      # The only writable place: the log directory.
+      - ./logs:/logs
 
     # --- Security hardening ---
-    user: "65532:65532"           # unprivileged user, never root
+    # Unprivileged user, never root. It matches your own user ID so the log files
+    # belong to you. Defaults to 1000; set HOST_UID / HOST_GID if yours differs.
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     read_only: true               # the container's file system can't be written to
     cap_drop: [ALL]               # no Linux capabilities are needed
     security_opt:
